@@ -14,7 +14,186 @@
 
 ---
 
-## Knowledge Check — Módulo 16: Planning for Disaster
+## Knowledge Check — Módulo 16 (versão confirmada no Canvas)
+
+> Esta seção traz as questões **exatamente como aparecem no Canvas** (enunciado e
+> alternativas conferidos a partir das capturas de tela do aluno). É a versão
+> autoritativa; a seção "derivada de fontes públicas" mais abaixo serve apenas
+> como estudo complementar.
+
+---
+
+### Questão 1 (Canvas)
+
+**Enunciado:**
+Quais são as definições de objetivo de ponto de recuperação (RPO) e de objetivo de tempo de recuperação (RTO)?
+
+**Alternativas:**
+- ❌ RPO é o tempo esperado até a recuperação. RTO é o tempo médio para a recuperação. *(inverte os conceitos e usa "tempo médio"; RPO não trata do tempo de recuperação)*
+- ❌ RPO é a maior perda aceitável de dados, medida em bytes. RTO é a maior perda de dados aceitável, medida de acordo com o tempo. *(RPO mede-se em tempo, não em bytes; e RTO não é "perda de dados")*
+- ✅ **RPO é a maior perda de dados aceitável, medida de acordo com o tempo. RTO é o maior tempo aceitável até a recuperação.**
+- ❌ RPO é a maior perda aceitável de dados, medida em bytes. RTO é o tempo médio necessário para a recuperação. *(RPO é medido em tempo, não em bytes)*
+
+**Por quê:**
+O **RPO** responde *"quantos dados (em tempo) posso perder?"* — define a janela máxima entre o último ponto de recuperação válido e o desastre, orientando a frequência de backup/replicação. O **RTO** responde *"por quanto tempo posso ficar indisponível?"* — é o tempo máximo aceitável até o sistema voltar a operar. Ambos são medidos **em tempo**; por isso qualquer alternativa que fale em "bytes" está errada.
+
+---
+
+### Questão 2 (Canvas)
+
+**Enunciado:**
+O que é possível fazer para replicar ou reimplantar ambientes rapidamente em caso de desastre?
+
+**Alternativas:**
+- ❌ Usar o AWS Elastic Beanstalk para implantar uma nova nuvem privada virtual (VPC) e sub-redes em uma outra Região. *(Beanstalk implanta/gerencia aplicações em uma plataforma; não é a ferramenta para provisionar VPC e sub-redes — isso é papel de IaC)*
+- ❌ Usar o AWS CodeBuild para implantar contêineres de aplicações em uma nova nuvem privada virtual (VPC). *(CodeBuild apenas compila/testa código em pipeline CI/CD; não implanta infraestrutura nem contêineres)*
+- ❌ Usar o AWS OpsWorks para recriar instâncias do Amazon RDS. *(OpsWorks é gerência de configuração via Chef/Puppet, voltado a instâncias/apps; não é a abordagem de "recriar ambientes" no contexto de DR)*
+- ✅ **Usar modelos do AWS CloudFormation para implantar ambientes duplicados na mesma Região.**
+
+**Por quê:**
+O **AWS CloudFormation** trata infraestrutura como código (IaC): a partir de um template JSON/YAML você provisiona ambientes inteiros — VPC, sub-redes, security groups, EC2, RDS etc. — de forma automatizada e repetível. Em um desastre, basta executar o template para recriar ambientes idênticos rapidamente (na mesma ou em outra Região), reduzindo drasticamente o RTO e eliminando erros de configuração manual.
+
+---
+
+### Questão 3 (Canvas)
+
+**Enunciado:**
+Uma empresa armazena dados em um bucket do Amazon S3. Qual solução fornece a maneira mais eficiente para garantir que todos os objetos e metadados novos e existentes sejam copiados em outra Região para fins de recuperação de desastres (DR)?
+
+**Alternativas:**
+- ✅ **Ativar a replicação entre Regiões no bucket e copiar objetos existentes em si mesmos.**
+- ❌ Usar uma função do AWS Lambda para copiar objetos, de modo que todos os eventos de criação de objetos acionem a função. *(solução manual e frágil — só cobre objetos novos, exige código/manutenção e não trata os já existentes de forma nativa)*
+- ❌ Criar um fluxo de trabalho com o AWS Step Functions e o AWS Lambda para sincronizar os buckets. *(complexidade desnecessária; reinventa um recurso que o S3 já oferece de forma gerenciada)*
+- ❌ Copiar objetos existentes para o bucket de destino e configurar clientes para gravar novos arquivos nos dois buckets. *(dupla escrita no lado do cliente é propensa a erro, não garante consistência e sobrecarrega cada aplicação)*
+
+**Por quê:**
+A **Cross-Region Replication (CRR)** do Amazon S3 é um recurso gerenciado que copia automaticamente objetos novos e seus metadados para um bucket em outra Região. Como a CRR replica apenas objetos criados/alterados **após** a ativação, o "macete" para incluir os objetos já existentes é executar uma cópia dos objetos sobre eles mesmos (S3 Batch Operations / copy in place), o que os marca como novos e dispara a replicação. É a solução mais eficiente porque é nativa, automática e não exige código próprio.
+
+---
+
+### Questão 4 (Canvas)
+
+**Enunciado:**
+Qual estratégia é a mais eficiente para a recuperação de desastres (DR) do Amazon EC2?
+
+**Alternativas:**
+- ✅ **Armazenar dados essenciais da instância separadamente e desenvolver processos de reconstrução rápida para instâncias de computação.**
+- ❌ Fazer backup de instâncias regularmente. *(ajuda, mas o RTO é alto: restaurar tudo do zero é lento e o backup pode estar desatualizado em relação ao desastre)*
+- ❌ Sincronizar as instâncias com instâncias em espera de maneira quase contínua. *(é caro e mais próximo de Warm Standby/Multi-Site; não é a abordagem "mais eficiente" recomendada para EC2 e mantém o estado preso à instância)*
+- ❌ Reconstruir instâncias usando imagens de máquina da Amazon (AMIs) no AWS Marketplace. *(AMIs do Marketplace são de terceiros e genéricas; não contêm a aplicação nem a configuração da empresa)*
+
+**Por quê:**
+A prática recomendada para EC2 em DR é **separar estado (dados) da computação**: guardar os dados críticos fora da instância (Amazon S3, RDS, EFS) e ter processos/AMIs **próprias e pré-configuradas** para relançar instâncias rapidamente. Assim, se uma instância falha, você sobe uma nova a partir da AMI já preparada apontando para os dados externos íntegros — RTO de minutos, sem depender de restauração demorada nem manter infraestrutura cara em espera.
+
+---
+
+### Questão 5 (Canvas)
+
+**Enunciado:**
+Qual serviço fornece failover automático entre vários endpoints para apoiar uma estratégia de recuperação de desastres (DR) geográfica?
+
+**Alternativas:**
+- ❌ AWS Direct Connect *(é conexão de rede dedicada entre on-premises e a AWS; não faz failover entre endpoints)*
+- ❌ Elastic Load Balancing (ELB) *(distribui tráfego entre destinos dentro de uma Região; não faz failover geográfico entre Regiões)*
+- ✅ **Amazon Route 53**
+- ❌ Amazon Virtual Private Cloud (Amazon VPC) *(é a rede virtual isolada onde os recursos rodam; não roteia tráfego nem faz failover)*
+
+**Por quê:**
+O **Amazon Route 53** é o serviço de DNS da AWS e oferece **políticas de roteamento de failover com health checks**. Quando o endpoint primário falha nas verificações de integridade, o Route 53 redireciona automaticamente as requisições DNS para um endpoint secundário em outra Região — exatamente o que se precisa para failover **geográfico** em uma estratégia de DR.
+
+---
+
+### Questão 6 (Canvas)
+
+**Enunciado:**
+Qual declaração sobre o padrão de backup e restauração de recuperação de desastres (DR) é verdadeira?
+
+**Alternativas:**
+- ❌ Menos econômico, porém com objetivo de tempo de recuperação (RTO) mais baixo. *(é o contrário: o Backup & Restore é o mais barato e tem RTO alto)*
+- ❌ Menos econômico, porém com objetivo de ponto de recuperação (RPO) mais baixo. *(também invertido — é o mais econômico, não o menos)*
+- ❌ Mais econômico, porém com objetivo de ponto de recuperação (RPO) mais alto. *(o "mais econômico" está certo, mas a característica que define o padrão é o RTO alto — a restauração demorada)*
+- ✅ **Mais econômico, porém com objetivo de tempo de recuperação (RTO) mais alto.**
+
+**Por quê:**
+O **Backup & Restore** é a estratégia de DR **mais barata**, pois você paga apenas pelo armazenamento dos backups (snapshots, AMIs, S3) — não há infraestrutura em execução numa região secundária. Em troca, é a que tem o **maior RTO**: diante de um desastre é preciso provisionar e restaurar todo o ambiente do zero, o que leva horas. Por isso a afirmação verdadeira é "mais econômico, porém com RTO mais alto".
+
+---
+
+### Questão 7 (Canvas) — Selecione DUAS
+
+**Enunciado:**
+Quais declarações descrevem com precisão as características da infraestrutura dos padrões comuns de recuperação de desastres (DR)? (Selecione DUAS opções.)
+
+**Alternativas:**
+- ❌ A luz-piloto tem uma versão de escala reduzida verticalmente de toda a infraestrutura que é executada até a ocorrência de um desastre. *(isso descreve o Warm Standby, não a luz-piloto)*
+- ❌ O padrão de espera passiva tem um segundo conjunto totalmente funcional de infraestrutura que é executado o tempo todo. *(infraestrutura completa em plena capacidade o tempo todo é Multi-Site/Hot Standby; o Warm Standby roda em escala reduzida)*
+- ❌ A luz-piloto é executada com alguma infraestrutura em plena capacidade. O restante tem a escala aumentada verticalmente quando ocorre um desastre. *(descrição imprecisa — na luz-piloto o restante fica desligado e é provisionado/iniciado no desastre, não apenas "escalado")*
+- ✅ **A luz-piloto tem uma infraestrutura mínima que é executada o tempo todo. O restante da infraestrutura só é executada quando ocorre um desastre.**
+- ✅ **O padrão de espera passiva tem uma versão de escala reduzida verticalmente de toda a infraestrutura que permite escalar conforme necessário e dentro de limites predefinidos para atender à carga quando ocorre um desastre.**
+
+**Por quê:**
+- **Luz-piloto (Pilot Light):** mantém apenas o núcleo mínimo sempre ligado (tipicamente o banco de dados replicado); os servidores de aplicação ficam desligados e só são iniciados/provisionados no momento do desastre.
+- **Espera passiva (Warm Standby):** mantém uma cópia **completa, porém em escala reduzida**, do ambiente sempre em execução; no failover basta escalar (up/out) até a capacidade de produção.
+
+---
+
+### Questão 8 (Canvas)
+
+**Enunciado:**
+O que o padrão de recuperação de desastres (DR) em vários locais envolve?
+
+**Alternativas:**
+- ❌ Os backups são armazenados em locais diferentes para que estejam protegidos caso ocorra um desastre. *(isso é Backup & Restore, não Multi-Site)*
+- ❌ Envolve failover para outro local que só é executado caso seja necessário. *(descreve Pilot Light/Warm Standby — infraestrutura em espera; no Multi-Site o segundo ambiente já está totalmente ativo)*
+- ✅ **Envolve failover automático para um segundo sistema totalmente funcional e constantemente operacional em outro local.**
+- ❌ A carga é distribuída em vários locais separados geograficamente para reduzir o impacto dos desastres. *(é uma característica do active/active, mas a definição que descreve o padrão é o segundo sistema plenamente funcional com failover automático)*
+
+**Por quê:**
+O padrão **Multi-Site (Active/Active)** mantém um segundo ambiente **totalmente funcional e em operação contínua** em outro local/Região. Se o ambiente primário falha, o **failover é automático** (ex.: via Route 53 com health checks), sem interrupção perceptível — entregando RTO e RPO próximos de zero. É a estratégia mais cara, pois exige infraestrutura de produção completa rodando simultaneamente em mais de um local.
+
+---
+
+### Questão 9 (Canvas)
+
+**Enunciado:**
+Uma empresa requer uma solução de recuperação de desastres (DR) para uma aplicação essencial aos negócios que forneça um objetivo de tempo de recuperação (RTO) e um objetivo de ponto de recuperação (RPO) em minutos. Entretanto, a empresa não quer pagar além do necessário. Qual padrão de DR tem maior probabilidade de atender a esses requisitos?
+
+**Alternativas:**
+- ❌ Vários locais (Multi-Site) *(atende em segundos/zero, mas é o mais caro — seria "pagar além do necessário")*
+- ✅ **Espera passiva (Warm Standby)**
+- ❌ Luz-piloto (Pilot Light) *(mais barato, porém o RTO tende a ser maior/menos previsível, pois os servidores de aplicação precisam ser provisionados no failover)*
+- ❌ Backup e restauração *(o mais barato, mas RTO e RPO em horas — não atende o requisito de "minutos")*
+
+**Por quê:**
+O **Warm Standby (espera passiva)** mantém uma cópia completa do ambiente sempre em execução, porém em **escala reduzida**. No failover basta escalar até a capacidade de produção, o que entrega **RTO e RPO em minutos**. Por rodar em escala reduzida (e não em produção plena como o Multi-Site), tem **custo médio** — atendendo ao requisito de não pagar além do necessário. É o melhor equilíbrio entre desempenho de recuperação e custo nesse cenário.
+
+---
+
+### Questão 10 (Canvas) — Selecione TRÊS
+
+**Enunciado:**
+O que o AWS Storage Gateway permite fazer? (Selecione TRÊS opções.)
+
+**Alternativas:**
+- ❌ Conceder às aplicações em uma nuvem privada virtual (VPC) acesso a todos os volumes de armazenamento em bloco on-premises. *(está invertido — o Storage Gateway leva armazenamento da nuvem para o on-premises, não o contrário)*
+- ✅ **Apresentar volumes de armazenamento em bloco iSCSI baseados na nuvem para aplicações on-premises.** *(Volume Gateway)*
+- ✅ **Transferir os trabalhos de backup de sistemas de fita ou biblioteca de fitas virtuais (VTL) para a nuvem.** *(Tape Gateway)*
+- ✅ **Usar o Server Message Block (SMB) ou o Network File System (NFS) para estabelecer conexão com o Amazon S3.** *(File Gateway)*
+- ❌ Fornecer um endpoint elástico de Network File System (NFS) totalmente gerenciado para sistemas on-premises e em uma VPC. *(isso descreve o Amazon EFS, não o Storage Gateway)*
+- ❌ Estabelecer conexão com o Amazon S3 por meio de uma API. *(acesso direto via API do S3 não é função do Storage Gateway — ele expõe protocolos de arquivo/bloco/fita)*
+
+**Por quê:**
+O **AWS Storage Gateway** conecta o ambiente on-premises ao armazenamento da AWS por meio de três tipos de gateway, que correspondem exatamente às três respostas corretas:
+- **Volume Gateway** → volumes em bloco **iSCSI** para apps locais;
+- **Tape Gateway** → biblioteca de fitas virtuais (**VTL**) para backup na nuvem;
+- **File Gateway** → arquivos via **SMB/NFS** mapeados para o **Amazon S3**.
+
+---
+
+## Knowledge Check — Banco de questões derivado (estudo complementar)
+
+> As questões a seguir foram **derivadas de fontes públicas** e podem não bater
+> palavra a palavra com o seu Canvas. Use como reforço de estudo.
 
 ---
 
